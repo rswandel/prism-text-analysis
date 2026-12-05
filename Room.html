@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Prism Student Highlighting</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://unpkg.com/docx@8.5.0/build/index.umd.js"></script>
+  <script src="config.js"></script>
+  <style>
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      margin: 20px;
+      background-color: #f8f9fa;
+      color: #333;
+    }
+    .container { max-width: 980px; margin: 0 auto; }
+    .toolbar {
+      position: sticky;
+      top: 0;
+      z-index: 1000;
+      margin-bottom: 15px;
+      padding: 15px;
+      background: #ffffff;
+      border-radius: 8px;
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.15);
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .room-tag {
+      background: #1a73e8;
+      color: white;
+      padding: 6px 14px;
+      border-radius: 16px;
+      font-weight: bold;
+      font-size: 14px;
+    }
+    .facet-btn {
+      padding: 7px 14px;
+      border: 2px solid #ccc;
+      border-radius: 20px;
+      cursor: pointer;
+      font-weight: bold;
+      font-size: 14px;
+      transition: all 0.15s ease;
+      user-select: none;
+    }
+    .facet-btn.active {
+      border-color: #000 !important;
+      transform: scale(1.07);
+      box-shadow: 0 3px 6px rgba(0,0,0,0.28);
+    }
+    .eraser-btn {
+      background: #ffffff;
+      color: #444;
+      border: 2px dashed #888;
+    }
+    .eraser-btn.active {
+      background: #fce8e6;
+      color: #c5221f;
+      border: 2px solid #c5221f !important;
+    }
+    .tool-action-btn {
+      padding: 7px 13px;
+      border-radius: 6px;
+      border: 1px solid #ccc;
+      background: #f1f3f4;
+      color: #333;
+      font-weight: 600;
+      font-size: 13px;
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+    .tool-action-btn:hover:not(:disabled) { background: #e2e6ea; }
+    .tool-action-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .doc-export-btn {
+      background: #e8f0fe;
+      color: #1a73e8;
+      border: 1px solid #aecbfa;
+    }
+    .doc-export-btn:hover:not(:disabled) { background: #d2e3fc; }
+    .custom-cat-bar {
+      display: none;
+      width: 100%;
+      padding-top: 10px;
+      border-top: 1px solid #eee;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .custom-cat-bar input[type="text"] {
+      width: 210px;
+      margin: 0;
+      padding: 6px 10px;
+      font-size: 13px;
+      border: 1px solid #ccc;
+      border-radius: 4px;
+    }
+    .custom-cat-bar input[type="color"] {
+      height: 32px;
+      width: 40px;
+      border: 1px solid #ccc;
+      border-radius: 4px;
+      cursor: pointer;
+      padding: 0;
+    }
+    .btn-secondary {
+      background: #f1f3f4;
+      border: 1px solid #ccc;
+      padding: 6px 12px;
+      border-radius: 4px;
+      cursor: pointer;
+      font-weight: 600;
+    }
+    .text-container {
+      background: #ffffff;
+      padding: 30px;
+      border-radius: 8px;
+      box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+      line-height: 2.3;
+      font-size: 18px;
+      white-space: pre-wrap;
+      word-break: break-word;
+      position: relative;
+    }
+    .word {
+      display: inline;
+      padding: 2px 4px;
+      margin: 0 1px;
+      border-radius: 4px;
+      cursor: pointer;
+      user-select: text;
+      transition: background-color 0.15s ease;
+    }
+    .word:hover { outline: 1px solid #aaa; }
+    .error-banner {
+      display: none;
+      background: #fce8e6;
+      color: #c5221f;
+      padding: 12px;
+      border-radius: 6px;
+      margin-bottom: 15px;
+      font-weight: bold;
+    }
+    .legend {
+      margin-bottom: 12px;
+      font-size: 14px;
+      color: #555;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .save-indicator {
+      font-size: 13px;
+      font-weight: 600;
+      color: #137333;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="container">
+    <div id="errorBanner" class="error-banner"></div>
+
+    <div class="toolbar">
+      <span class="room-tag" id="activeRoomTag">Loading Room...</span>
+
+      <div id="facetContainer" style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+        <span><strong>Select Facet:</strong></span>
+      </div>
+
+      <div style="display:flex; gap:8px; align-items:center; margin-left:auto;">
+        <button type="button" id="undoBtn" class="tool-action-btn" onclick="undoLastAction()" disabled>↩ Undo</button>
+        <button type="button" id="exportDocBtn" class="tool-action-btn doc-export-btn" onclick="exportToWordDoc()">📄 Download Highlighted Doc</button>
+      </div>
+
+      <!-- Student Custom Category Creator (Visible when enabled by teacher) -->
+      <div id="customCategoryBar" class="custom-cat-bar">
+        <span><strong>Add Your Own Category:</strong></span>
+        <input type="text" id="customCatName" placeholder="e.g., Foreshadowing">
+        <input type="color" id="customCatColor" value="#ffd966">
+        <button type="button" class="btn-secondary" onclick="addStudentCustomCategory()">+ Add Facet</button>
+      </div>
+    </div>
+
+    <div class="legend">
+      <span>Drag across text or click words to highlight. Select Eraser to unhighlight, or click Undo.</span>
+      <span class="save-indicator" id="saveStatus">✓ Ready</span>
+    </div>
+
+    <div class="text-container" id="textDisplay" onmouseup="handleTextMouseUp()">Loading passage...</div>
+  </div>
+
+  <script>
+    let roomData = null;
+    let selectedFacet = null;
+    let studentHighlights = {}; // { wordIndex: { name, color } }
+    let undoStack = [];
+
+    // Generate or retrieve persistent browser session ID for this student
+    function getStudentSessionId() {
+      let id = localStorage.getItem('prism_student_session_id');
+      if (!id) {
+        id = 'stu_' + Math.random().toString(36).substring(2, 11) + '_' + Date.now();
+        localStorage.setItem('prism_student_session_id', id);
+      }
+      return id;
+    }
+
+    window.onload = async function() {
+      const params = new URLSearchParams(window.location.search);
+      const roomCode = (params.get('code') || '').trim().toUpperCase();
+
+      if (!roomCode) {
+        showError("No room code provided in the link. Return to index.html to enter a room code.");
+        document.getElementById('textDisplay').innerText = "";
+        return;
+      }
+
+      await loadRoom(roomCode);
+    };
+
+    function showError(msg) {
+      const eb = document.getElementById('errorBanner');
+      eb.style.display = 'block';
+      eb.innerText = msg;
+    }
+
+    function setSaveStatus(text, isSaving = false) {
+      const el = document.getElementById('saveStatus');
+      el.innerText = text;
+      el.style.color = isSaving ? '#b06000' : '#137333';
+    }
+
+    async function loadRoom(roomCode) {
+      const { data: room, error } = await supabaseClient
+        .from('rooms')
+        .select('*')
+        .eq('room_code', roomCode)
+        .eq('is_active', true)
+        .single();
+
+      if (error || !room) {
+        showError(`Room "${roomCode}" was not found or is no longer active.`);
+        document.getElementById('textDisplay').innerText = "";
+        return;
+      }
+
+      roomData = room;
+      document.getElementById('activeRoomTag').innerText = `${room.title} (${room.room_code})`;
+
+      if (room.allow_custom_categories) {
+        document.getElementById('customCategoryBar').style.display = 'flex';
+      }
+
+      // Restore any highlights this student previously saved in this room
+      const sessionId = getStudentSessionId();
+      const { data: existingHighlights } = await supabaseClient
+        .from('highlights')
+        .select('word_index, category_name, category_color')
+        .eq('room_id', room.id)
+        .eq('student_session_id', sessionId);
+
+      if (existingHighlights && existingHighlights.length > 0) {
+        existingHighlights.forEach(h => {
+          studentHighlights[h.word_index] = { name: h.category_name, color: h.category_color };
+          if (!roomData.categories.some(c => c.name === h.category_name)) {
+            roomData.categories.push({ name: h.category_name, color: h.category_color });
+          }
+        });
+      }
+
+      renderCategories();
+      renderStudentText();
+    }
+
+    function renderCategories() {
+      const container = document.getElementById('facetContainer');
+      container.innerHTML = '<span><strong>Select Facet:</strong></span>';
+
+      roomData.categories.forEach((cat, index) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        const isSelected = selectedFacet && !selectedFacet.isEraser && selectedFacet.name === cat.name;
+        btn.className = 'facet-btn' + (isSelected || (!selectedFacet && index === 0) ? ' active' : '');
+        btn.style.backgroundColor = cat.color;
+        btn.innerText = cat.name;
+
+        btn.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          selectFacet(cat, btn);
+        });
+
+        container.appendChild(btn);
+      });
+
+      const eraserBtn = document.createElement('button');
+      eraserBtn.type = 'button';
+      eraserBtn.className = 'facet-btn eraser-btn' + (selectedFacet && selectedFacet.isEraser ? ' active' : '');
+      eraserBtn.innerText = '🧹 Unhighlight / Eraser';
+      eraserBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        selectFacet({ name: 'ERASER', color: 'transparent', isEraser: true }, eraserBtn);
+      });
+      container.appendChild(eraserBtn);
+
+      if (!selectedFacet && roomData.categories.length > 0) {
+        selectedFacet = { ...roomData.categories[0], isEraser: false };
+      }
+    }
+
+    function selectFacet(facetObj, btnElement) {
+      document.querySelectorAll('.facet-btn').forEach(b => b.classList.remove('active'));
+      if (btnElement) btnElement.classList.add('active');
+      selectedFacet = { ...facetObj, isEraser: Boolean(facetObj.isEraser) };
+    }
+
+    function addStudentCustomCategory() {
+      const nameInput = document.getElementById('customCatName');
+      const colorInput = document.getElementById('customCatColor');
+      const name = nameInput.value.trim();
+      const color = colorInput.value;
+
+      if (!name) {
+        alert("Please enter a name for your highlight category.");
+        return;
+      }
+
+      const existing = roomData.categories.find(c => c.name.toLowerCase() === name.toLowerCase());
+      if (existing) {
+        selectedFacet = { ...existing, isEraser: false };
+        renderCategories();
+        nameInput.value = '';
+        return;
+      }
+
+      const newCat = { name: name, color: color };
+      roomData.categories.push(newCat);
+      selectedFacet = { ...newCat, isEraser: false };
+      renderCategories();
+      nameInput.value = '';
+    }
+
+    /* UNIFIED TEXT PARSER */
+    function parseTextTokens(rawText) {
+      const tokens = [];
+      let wordIndex = 0;
+      let i = 0;
+
+      while (i < rawText.length) {
+        const char = rawText[i];
+        if (char === '\n') {
+          tokens.push({ type: 'newline', text: '\n' });
+          i++;
+        } else if (/\s/.test(char)) {
+          let spaceStr = '';
+          while (i < rawText.length && /\s/.test(rawText[i]) && rawText[i] !== '\n') {
+            spaceStr += rawText[i];
+            i++;
+          }
+          tokens.push({ type: 'space', text: spaceStr });
+        } else {
+          let wordStr = '';
+          while (i < rawText.length && !/\s/.test(rawText[i])) {
+            wordStr += rawText[i];
+            i++;
+          }
+          tokens.push({ type: 'word', text: wordStr, wordIndex: wordIndex++ });
+        }
+      }
+      return tokens;
+    }
+
+    function renderStudentText() {
+      const container = document.getElementById('textDisplay');
+      const tokens = parseTextTokens(roomData.source_text);
+
+      container.innerHTML = tokens.map(t => {
+        if (t.type === 'word') {
+          const escapedWord = t.text
+            .replace(/&/g, '&amp;')
+            .replace(/'/g, '&#39;')
+            .replace(/"/g, '&quot;');
+
+          const activeHighlight = studentHighlights[t.wordIndex];
+          const bgColor = activeHighlight ? activeHighlight.color : 'transparent';
+
+          return `<span class="word" data-word-index="${t.wordIndex}" data-word-text="${escapedWord}" style="background-color: ${bgColor};">${t.text}</span>`;
+        } else if (t.type === 'newline') {
+          return '\n';
+        } else {
+          return t.text;
+        }
+      }).join('');
+    }
+
+    /* DATABASE SYNC HELPERS */
+    async function syncUpsertBatch(items) {
+      if (!items || items.length === 0) return;
+      setSaveStatus("Saving...", true);
+      const sessionId = getStudentSessionId();
+
+      const rows = items.map(item => ({
+        room_id: roomData.id,
+        student_session_id: sessionId,
+        word_index: item.wordIndex,
+        category_name: item.categoryName,
+        category_color: item.categoryColor,
+        updated_at: new Date().toISOString()
+      }));
+
+      const { error } = await supabaseClient
+        .from('highlights')
+        .upsert(rows, { onConflict: 'room_id,student_session_id,word_index' });
+
+      if (error) {
+        showError("Save error: " + error.message);
+        setSaveStatus("⚠ Sync issue", true);
+      } else {
+        setSaveStatus("✓ Saved");
+      }
+    }
+
+    async function syncDeleteBatch(wordIndices) {
+      if (!wordIndices || wordIndices.length === 0) return;
+      setSaveStatus("Updating...", true);
+      const sessionId = getStudentSessionId();
+
+      const { error } = await supabaseClient
+        .from('highlights')
+        .delete()
+        .eq('room_id', roomData.id)
+        .eq('student_session_id', sessionId)
+        .in('word_index', wordIndices);
+
+      if (error) {
+        showError("Delete error: " + error.message);
+        setSaveStatus("⚠ Sync issue", true);
+      } else {
+        setSaveStatus("✓ Saved");
+      }
+    }
+
+    /* ATOMIC BATCH SELECTION & ERASER HANDLER */
+    function handleTextMouseUp() {
+      if (!roomData || !selectedFacet) return;
+
+      const sel = window.getSelection();
+      if (!sel || sel.rangeCount === 0) return;
+
+      if (sel.isCollapsed) {
+        const clickedEl = sel.anchorNode ? (sel.anchorNode.nodeType === 3 ? sel.anchorNode.parentElement : sel.anchorNode) : null;
+        if (clickedEl && clickedEl.classList.contains('word')) {
+          toggleWordHighlight(clickedEl);
+        }
+        return;
+      }
+
+      const range = sel.getRangeAt(0);
+      const rangeRects = Array.from(range.getClientRects());
+      if (rangeRects.length === 0) return;
+
+      const allWords = Array.from(document.querySelectorAll('#textDisplay .word'));
+      let minIdx = Infinity;
+      let maxIdx = -Infinity;
+
+      allWords.forEach(wordEl => {
+        const wRect = wordEl.getBoundingClientRect();
+        const overlaps = rangeRects.some(r => {
+          return !(wRect.right < r.left || wRect.left > r.right || wRect.bottom < r.top || wRect.top > r.bottom);
+        });
+
+        if (overlaps || range.intersectsNode(wordEl)) {
+          const idx = Number(wordEl.getAttribute('data-word-index'));
+          if (!isNaN(idx)) {
+            if (idx < minIdx) minIdx = idx;
+            if (idx > maxIdx) maxIdx = idx;
+          }
+        }
+      });
+
+      if (minIdx !== Infinity && maxIdx !== -Infinity) {
+        const changes = [];
+        const upsertItems = [];
+        const deleteIndices = [];
+
+        for (let i = minIdx; i <= maxIdx; i++) {
+          const wordEl = document.querySelector(`#textDisplay .word[data-word-index="${i}"]`);
+          if (!wordEl) continue;
+
+          const prevObj = studentHighlights[i] ? { ...studentHighlights[i] } : null;
+
+          if (selectedFacet.isEraser) {
+            if (prevObj) {
+              wordEl.style.backgroundColor = 'transparent';
+              delete studentHighlights[i];
+              changes.push({ wordIndex: i, prevObj: prevObj, newObj: null });
+              deleteIndices.push(i);
+            }
+          } else {
+            if (!prevObj || prevObj.name !== selectedFacet.name) {
+              const newObj = { name: selectedFacet.name, color: selectedFacet.color };
+              wordEl.style.backgroundColor = selectedFacet.color;
+              studentHighlights[i] = newObj;
+              changes.push({ wordIndex: i, prevObj: prevObj, newObj: newObj });
+              upsertItems.push({ wordIndex: i, categoryName: newObj.name, categoryColor: newObj.color });
+            }
+          }
+        }
+
+        if (changes.length > 0) {
+          pushUndoHistory(changes);
+          if (deleteIndices.length > 0) syncDeleteBatch(deleteIndices);
+          if (upsertItems.length > 0) syncUpsertBatch(upsertItems);
+        }
+      }
+
+      sel.removeAllRanges();
+    }
+
+    function toggleWordHighlight(element) {
+      const index = Number(element.getAttribute('data-word-index'));
+      const prevObj = studentHighlights[index] ? { ...studentHighlights[index] } : null;
+
+      if (selectedFacet.isEraser || prevObj) {
+        if (!prevObj) return;
+        element.style.backgroundColor = 'transparent';
+        delete studentHighlights[index];
+        pushUndoHistory([{ wordIndex: index, prevObj: prevObj, newObj: null }]);
+        syncDeleteBatch([index]);
+      } else {
+        const newObj = { name: selectedFacet.name, color: selectedFacet.color };
+        element.style.backgroundColor = selectedFacet.color;
+        studentHighlights[index] = newObj;
+        pushUndoHistory([{ wordIndex: index, prevObj: null, newObj: newObj }]);
+        syncUpsertBatch([{ wordIndex: index, categoryName: newObj.name, categoryColor: newObj.color }]);
+      }
+    }
+
+    /* UNDO SYSTEM */
+    function pushUndoHistory(changes) {
+      undoStack.push(changes);
+      updateUndoButton();
+    }
+
+    function updateUndoButton() {
+      const btn = document.getElementById('undoBtn');
+      if (btn) btn.disabled = undoStack.length === 0;
+    }
+
+    function undoLastAction() {
+      if (undoStack.length === 0) return;
+
+      const lastChanges = undoStack.pop();
+      updateUndoButton();
+
+      const upsertItems = [];
+      const deleteIndices = [];
+
+      lastChanges.forEach(item => {
+        const wordEl = document.querySelector(`#textDisplay .word[data-word-index="${item.wordIndex}"]`);
+
+        if (item.prevObj) {
+          studentHighlights[item.wordIndex] = { ...item.prevObj };
+          if (wordEl) wordEl.style.backgroundColor = item.prevObj.color;
+          upsertItems.push({
+            wordIndex: item.wordIndex,
+            categoryName: item.prevObj.name,
+            categoryColor: item.prevObj.color
+          });
+        } else {
+          delete studentHighlights[item.wordIndex];
+          if (wordEl) wordEl.style.backgroundColor = 'transparent';
+          deleteIndices.push(item.wordIndex);
+        }
+      });
+
+      if (deleteIndices.length > 0) syncDeleteBatch(deleteIndices);
+      if (upsertItems.length > 0) syncUpsertBatch(upsertItems);
+    }
+
+    /* CLIENT-SIDE WORD / GOOGLE DOC EXPORT (.DOCX) */
+    async function exportToWordDoc() {
+      if (!roomData) return;
+      const btn = document.getElementById('exportDocBtn');
+      const origText = btn.innerText;
+      btn.disabled = true;
+      btn.innerText = "Building Document...";
+
+      try {
+        const { Document, Packer, Paragraph, TextRun, HeadingLevel } = window.docx;
+
+        // Build Legend
+        const legendRuns = [new TextRun({ text: "Highlight Key:  ", bold: true })];
+        roomData.categories.forEach(cat => {
+          legendRuns.push(
+            new TextRun({
+              text: ` ${cat.name} `,
+              shading: { fill: cat.color.replace('#', '').toUpperCase() }
+            }),
+            new TextRun({ text: "   " })
+          );
+        });
+
+        const paragraphs = [
+          new Paragraph({ text: `Prism Text Analysis: ${roomData.title}`, heading: HeadingLevel.HEADING_1 }),
+          new Paragraph({ children: legendRuns, spacing: { after: 240 } })
+        ];
+
+        const tokens = parseTextTokens(roomData.source_text);
+        let currentRuns = [];
+
+        tokens.forEach(t => {
+          if (t.type === 'newline') {
+            paragraphs.push(new Paragraph({ children: currentRuns, spacing: { line: 312 } }));
+            currentRuns = [];
+          } else if (t.type === 'space') {
+            currentRuns.push(new TextRun({ text: t.text }));
+          } else if (t.type === 'word') {
+            const hl = studentHighlights[t.wordIndex];
+            const hex = hl ? hl.color.replace('#', '').toUpperCase() : null;
+            currentRuns.push(
+              new TextRun({
+                text: t.text,
+                ...(hex ? { shading: { fill: hex } } : {})
+              })
+            );
+          }
+        });
+
+        if (currentRuns.length > 0) {
+          paragraphs.push(new Paragraph({ children: currentRuns, spacing: { line: 312 } }));
+        }
+
+        const doc = new Document({ sections: [{ children: paragraphs }] });
+        const blob = await Packer.toBlob(doc);
+
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `Prism_${roomData.room_code}_Highlights.docx`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      } catch (err) {
+        showError("Document export failed: " + err.message);
+      } finally {
+        btn.disabled = false;
+        btn.innerText = origText;
+      }
+    }
+  </script>
+</body>
+</html>
