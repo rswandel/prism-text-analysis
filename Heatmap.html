@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Prism Live Class Heatmap</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="config.js"></script>
+  <style>
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      margin: 20px;
+      background-color: #f8f9fa;
+      color: #333;
+    }
+    .container { max-width: 1020px; margin: 0 auto; }
+    .toolbar {
+      position: sticky;
+      top: 0;
+      z-index: 1000;
+      margin-bottom: 15px;
+      padding: 15px;
+      background: #ffffff;
+      border-radius: 8px;
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.15);
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .room-tag {
+      background: #1a73e8;
+      color: white;
+      padding: 6px 14px;
+      border-radius: 16px;
+      font-weight: bold;
+      font-size: 14px;
+    }
+    .live-badge {
+      background: #fce8e6;
+      color: #c5221f;
+      border: 1px solid #f6aea9;
+      padding: 5px 12px;
+      border-radius: 16px;
+      font-weight: bold;
+      font-size: 12px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .live-dot {
+      width: 8px;
+      height: 8px;
+      background: #d93025;
+      border-radius: 50%;
+      animation: pulse 1.5s infinite;
+    }
+    @keyframes pulse {
+      0% { opacity: 1; }
+      50% { opacity: 0.3; }
+      100% { opacity: 1; }
+    }
+    .student-count-badge {
+      background: #e6f4ea;
+      color: #137333;
+      border: 1px solid #ceebe1;
+      padding: 6px 14px;
+      border-radius: 16px;
+      font-weight: bold;
+      font-size: 14px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .facet-pill {
+      padding: 5px 12px;
+      border-radius: 16px;
+      font-weight: bold;
+      font-size: 13px;
+      border: 1px solid rgba(0,0,0,0.15);
+    }
+    .teacher-controls {
+      margin-left: auto;
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .teacher-controls select {
+      padding: 6px 10px;
+      border-radius: 4px;
+      border: 1px solid #ccc;
+      font-size: 13px;
+    }
+    .btn-danger {
+      background: #d93025;
+      color: white;
+      padding: 7px 14px;
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+      font-weight: bold;
+      font-size: 13px;
+    }
+    .btn-danger:hover { background: #b31412; }
+    .text-container {
+      background: #ffffff;
+      padding: 32px;
+      border-radius: 8px;
+      box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+      line-height: 2.4;
+      font-size: 18px;
+      white-space: pre-wrap;
+      word-break: break-word;
+      position: relative;
+    }
+    .word {
+      display: inline;
+      padding: 2px 4px;
+      margin: 0 1px;
+      border-radius: 4px;
+      cursor: pointer;
+      transition: background-color 0.2s ease, font-size 0.2s ease;
+    }
+    .word:hover { outline: 1px solid #666; }
+
+    .heatmap-tooltip {
+      position: fixed;
+      display: none;
+      z-index: 9999;
+      background: rgba(33, 37, 41, 0.95);
+      color: #ffffff;
+      padding: 10px 14px;
+      border-radius: 6px;
+      font-size: 13px;
+      line-height: 1.5;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+      pointer-events: none;
+      transform: translate(-50%, -100%);
+      margin-top: -10px;
+      white-space: nowrap;
+    }
+    .heatmap-tooltip .tooltip-header {
+      font-weight: bold;
+      border-bottom: 1px solid #555;
+      padding-bottom: 4px;
+      margin-bottom: 6px;
+      color: #aecbfa;
+    }
+    .heatmap-tooltip .tooltip-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .heatmap-tooltip .color-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+    .error-banner {
+      display: none;
+      background: #fce8e6;
+      color: #c5221f;
+      padding: 12px;
+      border-radius: 6px;
+      margin-bottom: 15px;
+      font-weight: bold;
+    }
+    .legend { margin-bottom: 12px; font-size: 14px; color: #555; }
+  </style>
+</head>
+<body>
+
+  <div class="container">
+    <div id="errorBanner" class="error-banner"></div>
+
+    <div class="toolbar">
+      <span class="room-tag" id="activeRoomTag">Loading Room...</span>
+
+      <span class="live-badge"><span class="live-dot"></span> LIVE</span>
+
+      <div class="student-count-badge">
+        <span>👤</span>
+        <span id="studentCountText">0 Students Participated</span>
+      </div>
+
+      <div id="facetLegendPills" style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;"></div>
+
+      <div class="teacher-controls">
+        <label for="minVoteFilter" style="font-size:13px; font-weight:600;">Min Votes:</label>
+        <select id="minVoteFilter" onchange="redrawFromCache()">
+          <option value="1">1+ (Show All)</option>
+          <option value="2">2+ (Hide Singletons)</option>
+          <option value="3">3+ Votes</option>
+          <option value="5">5+ Votes</option>
+        </select>
+
+        <select id="teacherFacetFilter" onchange="redrawFromCache()">
+          <option value="ALL">Show All Facets Combined</option>
+        </select>
+
+        <button class="btn-danger" onclick="purgeCurrentRoom()">Clear Room</button>
+      </div>
+    </div>
+
+    <div class="legend">Teacher Live Heatmap: Updates automatically as students highlight. Hover over any highlighted word to inspect vote counts.</div>
+
+    <div class="text-container" id="textDisplay">Calculating live class heatmap...</div>
+  </div>
+
+  <div id="heatmapTooltip" class="heatmap-tooltip"></div>
+
+  <script>
+    let roomData = null;
+    let rawHighlightRows = [];
+    let heatmapDataCache = {};
+
+    window.onload = async function() {
+      const params = new URLSearchParams(window.location.search);
+      const roomCode = (params.get('code') || '').trim().toUpperCase();
+
+      if (!roomCode) {
+        showError("No room code provided in the URL.");
+        document.getElementById('textDisplay').innerText = "";
+        return;
+      }
+
+      await initHeatmap(roomCode);
+    };
+
+    function showError(msg) {
+      const eb = document.getElementById('errorBanner');
+      eb.style.display = 'block';
+      eb.innerText = msg;
+    }
+
+    async function initHeatmap(roomCode) {
+      const { data: room, error } = await supabaseClient
+        .from('rooms')
+        .select('*')
+        .eq('room_code', roomCode)
+        .single();
+
+      if (error || !room) {
+        showError(`Room "${roomCode}" not found.`);
+        document.getElementById('textDisplay').innerText = "";
+        return;
+      }
+
+      roomData = room;
+      document.getElementById('activeRoomTag').innerText = `${room.title} (${room.room_code})`;
+
+      await refreshHeatmapData();
+
+      // Subscribe to live student highlight updates
+      supabaseClient
+        .channel(`heatmap-live-${room.id}`)
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'highlights', filter: `room_id=eq.${room.id}` },
+          () => {
+            refreshHeatmapData();
+          }
+        )
+        .subscribe();
+    }
+
+    async function refreshHeatmapData() {
+      if (!roomData) return;
+
+      const { data, error } = await supabaseClient
+        .from('highlights')
+        .select('student_session_id, word_index, category_name, category_color')
+        .eq('room_id', roomData.id);
+
+      if (error) {
+        showError("Error loading highlights: " + error.message);
+        return;
+      }
+
+      rawHighlightRows = data || [];
+      redrawFromCache();
+    }
+
+    function redrawFromCache() {
+      if (!roomData) return;
+
+      const uniqueStudents = new Set();
+      const allCategoriesMap = new Map();
+
+      // Seed with teacher's original categories
+      (roomData.categories || []).forEach(c => {
+        allCategoriesMap.set(c.name, c.color);
+      });
+
+      // Discover any custom student categories
+      rawHighlightRows.forEach(row => {
+        uniqueStudents.add(row.student_session_id);
+        if (!allCategoriesMap.has(row.category_name)) {
+          allCategoriesMap.set(row.category_name, row.category_color);
+        }
+      });
+
+      // Update student counter
+      const count = uniqueStudents.size;
+      document.getElementById('studentCountText').innerText =
+        `${count} ${count === 1 ? 'Student' : 'Students'} Participated`;
+
+      // Update facet pills and filter dropdown
+      const pillsEl = document.getElementById('facetLegendPills');
+      const filterSelect = document.getElementById('teacherFacetFilter');
+      const currentFilter = filterSelect.value || 'ALL';
+
+      pillsEl.innerHTML = '';
+      filterSelect.innerHTML = '<option value="ALL">Show All Facets Combined</option>';
+
+      allCategoriesMap.forEach((color, name) => {
+        const pill = document.createElement('span');
+        pill.className = 'facet-pill';
+        pill.style.backgroundColor = color;
+        pill.innerText = name;
+        pillsEl.appendChild(pill);
+
+        const opt = document.createElement('option');
+        opt.value = name;
+        opt.innerText = `Only Show: ${name}`;
+        filterSelect.appendChild(opt);
+      });
+
+      if (Array.from(filterSelect.options).some(o => o.value === currentFilter)) {
+        filterSelect.value = currentFilter;
+      }
+
+      const activeFilter = filterSelect.value;
+      const minVotes = parseInt(document.getElementById('minVoteFilter').value, 10) || 1;
+
+      // Aggregate votes per word
+      heatmapDataCache = {};
+      rawHighlightRows.forEach(row => {
+        if (activeFilter !== 'ALL' && row.category_name !== activeFilter) return;
+        if (!heatmapDataCache[row.word_index]) heatmapDataCache[row.word_index] = {};
+        heatmapDataCache[row.word_index][row.category_name] =
+          (heatmapDataCache[row.word_index][row.category_name] || 0) + 1;
+      });
+
+      // Render passage
+      const container = document.getElementById('textDisplay');
+      const tokens = parseTextTokens(roomData.source_text);
+
+      container.innerHTML = tokens.map(t => {
+        if (t.type === 'word') {
+          const wordData = heatmapDataCache[t.wordIndex] || null;
+          let fontSize = 18;
+          let bgColor = 'transparent';
+          let totalHighlights = 0;
+
+          if (wordData) {
+            const colorWeights = [];
+            for (const [catName, voteCount] of Object.entries(wordData)) {
+              if (voteCount > 0) {
+                totalHighlights += voteCount;
+                const colorHex = allCategoriesMap.get(catName) || '#ffff00';
+                colorWeights.push({ color: colorHex, count: voteCount });
+              }
+            }
+
+            if (totalHighlights >= minVotes) {
+              const sizeBonus = Math.min(16, totalHighlights * 2);
+              fontSize = 18 + sizeBonus;
+              bgColor = blendColors(colorWeights, totalHighlights);
+            }
+          }
+
+          const escapedWordAttr = t.text
+            .replace(/&/g, '&amp;')
+            .replace(/'/g, '&#39;')
+            .replace(/"/g, '&quot;');
+
+          return `<span class="word heatmap-word" data-word-index="${t.wordIndex}" data-word-text="${escapedWordAttr}" style="font-size: ${fontSize}px; background-color: ${bgColor}; font-weight: ${fontSize > 18 ? 'bold' : 'normal'};">${t.text}</span>`;
+        } else if (t.type === 'newline') {
+          return '\n';
+        } else {
+          return t.text;
+        }
+      }).join('');
+
+      attachHeatmapEvents(allCategoriesMap, minVotes);
+    }
+
+    function parseTextTokens(rawText) {
+      const tokens = [];
+      let wordIndex = 0;
+      let i = 0;
+      while (i < rawText.length) {
+        const char = rawText[i];
+        if (char === '\n') {
+          tokens.push({ type: 'newline', text: '\n' });
+          i++;
+        } else if (/\s/.test(char)) {
+          let spaceStr = '';
+          while (i < rawText.length && /\s/.test(rawText[i]) && rawText[i] !== '\n') {
+            spaceStr += rawText[i];
+            i++;
+          }
+          tokens.push({ type: 'space', text: spaceStr });
+        } else {
+          let wordStr = '';
+          while (i < rawText.length && !/\s/.test(rawText[i])) {
+            wordStr += rawText[i];
+            i++;
+          }
+          tokens.push({ type: 'word', text: wordStr, wordIndex: wordIndex++ });
+        }
+      }
+      return tokens;
+    }
+
+    function attachHeatmapEvents(allCategoriesMap, minVotes) {
+      document.querySelectorAll('.heatmap-word').forEach(wordEl => {
+        wordEl.addEventListener('mouseenter', (e) => {
+          const index = Number(wordEl.getAttribute('data-word-index'));
+          const wordText = wordEl.getAttribute('data-word-text');
+          const wordData = heatmapDataCache[index];
+          if (!wordData) return;
+
+          let total = 0;
+          const breakdown = [];
+          for (const [catName, count] of Object.entries(wordData)) {
+            if (count > 0) {
+              total += count;
+              breakdown.push({
+                name: catName,
+                color: allCategoriesMap.get(catName) || '#ffff00',
+                count: count
+              });
+            }
+          }
+
+          if (total >= minVotes) {
+            showHeatmapTooltip(e.target, wordText, total, breakdown);
+          }
+        });
+
+        wordEl.addEventListener('mouseleave', () => {
+          document.getElementById('heatmapTooltip').style.display = 'none';
+        });
+      });
+    }
+
+    function showHeatmapTooltip(targetEl, wordText, total, breakdown) {
+      const tooltip = document.getElementById('heatmapTooltip');
+      let html = `<div class="tooltip-header">"${wordText}" (${total} ${total === 1 ? 'vote' : 'votes'})</div>`;
+
+      breakdown.forEach(item => {
+        html += `
+          <div class="tooltip-row">
+            <span class="color-dot" style="background-color: ${item.color};"></span>
+            <span><strong>${item.name}:</strong> ${item.count}</span>
+          </div>
+        `;
+      });
+
+      tooltip.innerHTML = html;
+      tooltip.style.display = 'block';
+
+      const rect = targetEl.getBoundingClientRect();
+      tooltip.style.left = `${rect.left + (rect.width / 2)}px`;
+      tooltip.style.top = `${rect.top}px`;
+    }
+
+    function hexToRgb(hex) {
+      let cleanHex = hex.replace('#', '');
+      if (cleanHex.length === 3) cleanHex = cleanHex.split('').map(c => c + c).join('');
+      const num = parseInt(cleanHex, 16);
+      return { r: (num >> 16) & 255, g: (num >> 8) & 255, b: num & 255 };
+    }
+
+    function blendColors(colorWeights, totalHighlights) {
+      if (!colorWeights || colorWeights.length === 0) return 'transparent';
+      let rSum = 0, gSum = 0, bSum = 0;
+      colorWeights.forEach(item => {
+        const rgb = hexToRgb(item.color);
+        const weight = item.count / totalHighlights;
+        rSum += rgb.r * weight;
+        gSum += rgb.g * weight;
+        bSum += rgb.b * weight;
+      });
+      return `rgba(${Math.round(rSum)}, ${Math.round(gSum)}, ${Math.round(bSum)}, 0.65)`;
+    }
+
+    async function purgeCurrentRoom() {
+      if (!roomData) return;
+      if (!confirm(`Clear all student highlights for "${roomData.title}" (${roomData.room_code})?`)) return;
+
+      const { error } = await supabaseClient
+        .from('highlights')
+        .delete()
+        .eq('room_id', roomData.id);
+
+      if (error) {
+        showError("Could not clear room: " + error.message);
+      } else {
+        refreshHeatmapData();
+      }
+    }
+  </script>
+</body>
+</html>
