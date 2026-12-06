@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Prism Text Analysis — Collaborative Close Reading</title>
+  <title>Prism Text Analysis — Educator Portal</title>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="config.js"></script>
   <style>
@@ -14,7 +14,7 @@
       background-color: #f8f9fa;
       color: #333;
     }
-    .container { max-width: 920px; margin: 0 auto; }
+    .container { max-width: 960px; margin: 0 auto; }
     .header-bar {
       display: flex;
       justify-content: space-between;
@@ -31,14 +31,16 @@
       box-shadow: 0 2px 10px rgba(0,0,0,0.08);
       margin-bottom: 24px;
     }
-    .grid-2 {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 20px;
+    .auth-box { max-width: 440px; margin: 36px auto; }
+    .welcome-subtitle {
+      color: #5f6368;
+      font-size: 14px;
+      margin-top: -4px;
+      margin-bottom: 20px;
+      line-height: 1.5;
     }
-    @media (max-width: 720px) { .grid-2 { grid-template-columns: 1fr; } }
     h2, h3 { margin-top: 0; color: #202124; }
-    input[type="text"], input[type="email"], textarea {
+    input[type="text"], input[type="email"], input[type="password"], textarea {
       width: 100%;
       margin-top: 6px;
       margin-bottom: 14px;
@@ -53,7 +55,7 @@
     .btn-primary {
       background: #1a73e8;
       color: white;
-      padding: 12px 22px;
+      padding: 12px 20px;
       border: none;
       border-radius: 6px;
       cursor: pointer;
@@ -65,13 +67,33 @@
     .btn-secondary {
       background: #f1f3f4;
       border: 1px solid #ccc;
-      padding: 8px 14px;
+      padding: 7px 13px;
       border-radius: 6px;
       cursor: pointer;
       font-weight: 600;
       font-size: 13px;
     }
     .btn-secondary:hover { background: #e2e6ea; }
+    .auth-tabs {
+      display: flex;
+      border-bottom: 2px solid #e0e0e0;
+      margin-bottom: 20px;
+    }
+    .auth-tab {
+      flex: 1;
+      text-align: center;
+      padding: 10px;
+      cursor: pointer;
+      font-weight: bold;
+      color: #5f6368;
+      border-bottom: 3px solid transparent;
+      margin-bottom: -2px;
+      transition: all 0.15s ease;
+    }
+    .auth-tab.active {
+      color: #1a73e8;
+      border-bottom-color: #1a73e8;
+    }
     .category-row { display: flex; gap: 10px; align-items: center; margin-bottom: 10px; }
     .category-row input[type="text"] { width: 250px; margin-bottom: 0; }
     .checkbox-option { display: flex; align-items: center; gap: 8px; margin: 16px 0; font-weight: 600; cursor: pointer; }
@@ -100,29 +122,33 @@
     }
     .btn-copy.copied { background: #34a853; }
     .btn-open {
-      background: #fff; color: #1a73e8; border: 1px solid #1a73e8; padding: 9px 14px;
+      background: #fff; color: #1a73e8; border: 1px solid #1a73e8; padding: 7px 12px;
       border-radius: 6px; cursor: pointer; font-weight: bold; text-decoration: none; white-space: nowrap; font-size: 13px;
+    }
+    .btn-open:hover { background: #e8f0fe; }
+    .room-list-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+      gap: 10px;
     }
     .room-list-item {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      padding: 12px;
+      padding: 14px;
       border: 1px solid #e0e0e0;
-      border-radius: 6px;
+      border-radius: 8px;
       margin-bottom: 10px;
       flex-wrap: wrap;
-      gap: 10px;
+      gap: 12px;
+      background: #fff;
     }
-    .code-badge {
-      background: #e8f0fe;
-      color: #1a73e8;
-      padding: 4px 10px;
-      border-radius: 12px;
-      font-family: monospace;
-      font-weight: bold;
-      font-size: 14px;
-    }
+    .room-list-item.archived { background: #f8f9fa; opacity: 0.85; }
+    .room-meta { font-size: 12px; color: #666; margin-top: 4px; }
+    .room-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
   </style>
 </head>
 <body>
@@ -135,36 +161,44 @@
 
     <div id="banner" class="banner"></div>
 
-    <!-- LANDING GRID: Student Join + Educator Sign-In -->
-    <div id="landingGrid" class="grid-2">
-      <!-- Student Join Card -->
-      <div class="card">
-        <h2>Student Join</h2>
-        <p>Enter the Room Code shared by your teacher to start highlighting.</p>
-        <label><strong>Room Code:</strong></label>
-        <input type="text" id="joinCodeInput" placeholder="e.g., HAMLET-482" style="text-transform: uppercase; font-weight: bold; letter-spacing: 1px;">
-        <button class="btn-primary" onclick="joinRoomAsStudent()">Join Room →</button>
+    <!-- EDUCATOR LOGIN / CREATE ACCOUNT VIEW -->
+    <div id="authView" class="card auth-box">
+      <h2>Educator Portal</h2>
+      <p class="welcome-subtitle">Create interactive close-reading passages and view live class heatmaps.</p>
+
+      <div class="auth-tabs">
+        <div class="auth-tab active" id="tabSignIn" onclick="switchAuthMode('signin')">Sign In</div>
+        <div class="auth-tab" id="tabSignUp" onclick="switchAuthMode('signup')">Create Account</div>
       </div>
 
-      <!-- Educator Sign-In Card -->
-      <div class="card" id="teacherLoginCard">
-        <h2>Educator Studio</h2>
-        <p>Sign in with your school or personal email to create passages and view live class heatmaps.</p>
-        <label><strong>Educator Email:</strong></label>
-        <input type="email" id="teacherEmailInput" placeholder="you@school.edu">
-        <button class="btn-primary" id="magicLinkBtn" onclick="sendMagicLink()">Send 1-Click Sign-In Link</button>
-        <p style="font-size:12px; color:#666; margin-top:10px;">We'll email you a secure login link—no password required.</p>
-      </div>
+      <form onsubmit="handleEmailAuth(event)">
+        <label><strong>Email Address:</strong></label>
+        <input type="email" id="authEmail" required placeholder="you@school.edu">
+
+        <label><strong>Password:</strong></label>
+        <input type="password" id="authPassword" required minlength="6" placeholder="At least 6 characters">
+
+        <div id="confirmPasswordGroup" style="display:none;">
+          <label><strong>Confirm Password:</strong></label>
+          <input type="password" id="authConfirmPassword" minlength="6" placeholder="Re-enter your password">
+        </div>
+
+        <button type="submit" class="btn-primary" id="authSubmitBtn">Sign In</button>
+      </form>
+
+      <p style="font-size:12px; color:#666; margin-top:16px; text-align:center;">
+        Students do not need an account—share your generated room link directly with your class.
+      </p>
     </div>
 
-    <!-- TEACHER STUDIO (Shown once signed in) -->
+    <!-- TEACHER STUDIO & ROOM MANAGER (Shown once signed in) -->
     <div id="teacherStudio" style="display:none;">
       <div class="card">
         <h2>Create a New Reading Room</h2>
-        <p>Paste a passage, customize your highlight facets, and generate links for your class.</p>
+        <p>Paste a reading passage, customize your highlight facets, and generate unique sharing links for your class.</p>
 
         <label><strong>Passage Title / Class Name:</strong></label>
-        <input type="text" id="genTitle" placeholder="e.g., ENG10 - The Road Not Taken">
+        <input type="text" id="genTitle" placeholder="e.g., Period 1 - The Road Not Taken">
 
         <label><strong>Reading Text Passage:</strong></label>
         <textarea id="genSourceText" placeholder="Paste poem or prose passage here..."></textarea>
@@ -181,22 +215,22 @@
           <span>Allow students to create and name their own highlight categories</span>
         </label>
 
-        <button class="btn-primary" id="createRoomBtn" onclick="createNewRoom()">Generate Class Links</button>
+        <button class="btn-primary" id="createRoomBtn" onclick="createNewRoom()">Generate Unique Room Links</button>
 
         <div id="generatedLinksBox" class="url-box" style="display:none;">
-          <h3 style="margin-top:0; color:#1a73e8;">Room Ready! Room Code: <span id="createdRoomCode"></span></h3>
+          <h3 style="margin-top:0; color:#1a73e8;">Unique Room Links Generated!</h3>
           
-          <label><strong>1. Student Link (Share with class or post in LMS):</strong></label>
+          <label><strong>1. Student Link (Share directly with this class—no student login required):</strong></label>
           <div class="input-copy-group">
             <input type="text" id="studentUrlOutput" readonly onclick="this.select()">
-            <button class="btn-copy" onclick="copyUrl('studentUrlOutput', this)">Copy</button>
+            <button class="btn-copy" onclick="copyUrl('studentUrlOutput', this)">Copy Link</button>
             <a id="studentOpenLink" href="#" target="_blank" class="btn-open">Open ↗</a>
           </div>
 
           <label><strong>2. Teacher Live Heatmap Link (Project on board):</strong></label>
           <div class="input-copy-group">
             <input type="text" id="teacherUrlOutput" readonly onclick="this.select()">
-            <button class="btn-copy" onclick="copyUrl('teacherUrlOutput', this)">Copy</button>
+            <button class="btn-copy" onclick="copyUrl('teacherUrlOutput', this)">Copy Link</button>
             <a id="teacherOpenLink" href="#" target="_blank" class="btn-open">Open ↗</a>
           </div>
         </div>
@@ -204,7 +238,13 @@
 
       <!-- Saved Rooms History -->
       <div class="card">
-        <h3>My Saved Rooms</h3>
+        <div class="room-list-header">
+          <h3 style="margin:0;">My Reading Rooms</h3>
+          <div style="display:flex; gap:8px;">
+            <button type="button" class="btn-secondary" id="filterActiveBtn" style="background:#e8f0fe; color:#1a73e8; border-color:#1a73e8;" onclick="setRoomViewFilter(true)">Active Rooms</button>
+            <button type="button" class="btn-secondary" id="filterArchivedBtn" onclick="setRoomViewFilter(false)">Archived Rooms</button>
+          </div>
+        </div>
         <div id="savedRoomsList">Loading your rooms...</div>
       </div>
     </div>
@@ -219,11 +259,13 @@
     ];
 
     let currentUser = null;
+    let authMode = 'signin';
+    let showActiveRooms = true;
+    let cachedRooms = [];
 
     window.onload = async function() {
       resetGenDefaultCategories();
 
-      // Check if teacher is already signed in or just clicked their email magic link
       const { data: { session } } = await supabaseClient.auth.getSession();
       handleAuthState(session);
 
@@ -232,25 +274,95 @@
       });
     };
 
+    function switchAuthMode(mode) {
+      authMode = mode;
+      clearBanner();
+      document.getElementById('tabSignIn').classList.toggle('active', mode === 'signin');
+      document.getElementById('tabSignUp').classList.toggle('active', mode === 'signup');
+      const confirmGroup = document.getElementById('confirmPasswordGroup');
+      const confirmInput = document.getElementById('authConfirmPassword');
+      const submitBtn = document.getElementById('authSubmitBtn');
+
+      if (mode === 'signup') {
+        confirmGroup.style.display = 'block';
+        confirmInput.required = true;
+        submitBtn.innerText = 'Create Account';
+      } else {
+        confirmGroup.style.display = 'none';
+        confirmInput.required = false;
+        submitBtn.innerText = 'Sign In';
+      }
+    }
+
+    async function handleEmailAuth(e) {
+      e.preventDefault();
+      clearBanner();
+
+      const email = document.getElementById('authEmail').value.trim();
+      const password = document.getElementById('authPassword').value;
+      const confirmPassword = document.getElementById('authConfirmPassword').value;
+      const btn = document.getElementById('authSubmitBtn');
+
+      if (authMode === 'signup' && password !== confirmPassword) {
+        showBanner("Passwords do not match. Please re-enter.", "error");
+        return;
+      }
+
+      btn.disabled = true;
+      btn.innerText = authMode === 'signup' ? "Creating account..." : "Signing in...";
+
+      if (authMode === 'signup') {
+        const redirectUrl = window.location.origin + window.location.pathname;
+        const { data, error } = await supabaseClient.auth.signUp({
+          email,
+          password,
+          options: { emailRedirectTo: redirectUrl }
+        });
+
+        btn.disabled = false;
+        btn.innerText = "Create Account";
+
+        if (error) {
+          showBanner("Sign-up error: " + error.message, "error");
+        } else if (data.user && !data.session) {
+          showBanner(`Account created! Check ${email} for a confirmation link, then sign in.`, "success");
+          switchAuthMode('signin');
+        } else {
+          showBanner("Welcome to Prism! Your educator account is ready.", "success");
+        }
+      } else {
+        const { error } = await supabaseClient.auth.signInWithPassword({ email, password });
+        btn.disabled = false;
+        btn.innerText = "Sign In";
+
+        if (error) {
+          showBanner("Sign-in failed: " + error.message, "error");
+        }
+      }
+    }
+
     function handleAuthState(session) {
       const headerControls = document.getElementById('authHeaderControls');
       if (session && session.user) {
         currentUser = session.user;
-        document.getElementById('teacherLoginCard').style.display = 'none';
-        document.getElementById('landingGrid').style.gridTemplateColumns = '1fr';
+        document.getElementById('authView').style.display = 'none';
         document.getElementById('teacherStudio').style.display = 'block';
         headerControls.innerHTML = `
-          <span style="font-size:13px; color:#555; margin-right:10px;">Signed in as <strong>${currentUser.email}</strong></span>
+          <span style="font-size:13px; color:#555; margin-right:10px;">Signed in as <strong>${escapeHtml(currentUser.email)}</strong></span>
           <button class="btn-secondary" onclick="signOutTeacher()">Sign Out</button>
         `;
         loadTeacherRooms();
       } else {
         currentUser = null;
-        document.getElementById('teacherLoginCard').style.display = 'block';
-        document.getElementById('landingGrid').style.gridTemplateColumns = '';
+        document.getElementById('authView').style.display = 'block';
         document.getElementById('teacherStudio').style.display = 'none';
         headerControls.innerHTML = '';
       }
+    }
+
+    async function signOutTeacher() {
+      await supabaseClient.auth.signOut();
+      showBanner("Signed out.", "success");
     }
 
     function showBanner(msg, type = 'success') {
@@ -260,45 +372,8 @@
       b.style.display = 'block';
     }
 
-    function joinRoomAsStudent() {
-      const code = document.getElementById('joinCodeInput').value.trim().toUpperCase();
-      if (!code) {
-        showBanner("Please enter a Room Code.", "error");
-        return;
-      }
-      window.location.href = `room.html?code=${encodeURIComponent(code)}`;
-    }
-
-    async function sendMagicLink() {
-      const email = document.getElementById('teacherEmailInput').value.trim();
-      if (!email || !email.includes('@')) {
-        showBanner("Please enter a valid email address.", "error");
-        return;
-      }
-
-      const btn = document.getElementById('magicLinkBtn');
-      btn.disabled = true;
-      btn.innerText = "Sending link...";
-
-      const redirectUrl = window.location.origin + window.location.pathname;
-      const { error } = await supabaseClient.auth.signInWithOtp({
-        email: email,
-        options: { emailRedirectTo: redirectUrl }
-      });
-
-      btn.disabled = false;
-      btn.innerText = "Send 1-Click Sign-In Link";
-
-      if (error) {
-        showBanner("Sign-in error: " + error.message, "error");
-      } else {
-        showBanner(`Check your inbox (${email}) and click the login link to open your Teacher Studio!`, "success");
-      }
-    }
-
-    async function signOutTeacher() {
-      await supabaseClient.auth.signOut();
-      showBanner("Signed out.", "success");
+    function clearBanner() {
+      document.getElementById('banner').style.display = 'none';
     }
 
     /* CATEGORY BUILDER */
@@ -313,21 +388,20 @@
       const div = document.createElement('div');
       div.className = 'category-row';
       div.innerHTML = `
-        <input type="text" value="${name}" placeholder="Category Name" class="gen-cat-name">
+        <input type="text" value="${escapeHtml(name)}" placeholder="Category Name" class="gen-cat-name">
         <input type="color" value="${color}" class="gen-cat-color" style="height:36px; width:44px; cursor:pointer;">
         <button type="button" onclick="this.parentElement.remove()" style="color:#d93025; border:none; background:none; font-size:18px; cursor:pointer;">✕</button>
       `;
       container.appendChild(div);
     }
 
-    function generateRoomCode(title) {
-      const prefix = title.trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8) || 'PRISM';
-      const num = Math.floor(100 + Math.random() * 900);
-      return `${prefix}-${num}`;
+    function getBaseFolderUrl() {
+      return window.location.href.split('?')[0].replace(/index\.html$/, '');
     }
 
     async function createNewRoom() {
       if (!currentUser) return;
+      clearBanner();
 
       const title = document.getElementById('genTitle').value.trim();
       const sourceText = document.getElementById('genSourceText').value;
@@ -346,44 +420,54 @@
 
       const btn = document.getElementById('createRoomBtn');
       btn.disabled = true;
-      btn.innerText = "Creating Room...";
-
-      const roomCode = generateRoomCode(title);
+      btn.innerText = "Creating Unique Room...";
 
       const { data, error } = await supabaseClient
         .from('rooms')
         .insert({
-          room_code: roomCode,
           teacher_id: currentUser.id,
           title: title,
           source_text: sourceText,
           categories: categories,
-          allow_custom_categories: allowCustom
+          allow_custom_categories: allowCustom,
+          is_active: true
         })
         .select()
         .single();
 
       btn.disabled = false;
-      btn.innerText = "Generate Class Links";
+      btn.innerText = "Generate Unique Room Links";
 
       if (error) {
         showBanner("Error creating room: " + error.message, "error");
         return;
       }
 
-      const baseFolder = window.location.href.substring(0, window.location.href.lastIndexOf('/') + 1);
-      const studentUrl = `${baseFolder}room.html?code=${encodeURIComponent(data.room_code)}`;
-      const teacherUrl = `${baseFolder}heatmap.html?code=${encodeURIComponent(data.room_code)}`;
+      const baseFolder = getBaseFolderUrl();
+      const studentUrl = `${baseFolder}room.html?id=${encodeURIComponent(data.id)}`;
+      const teacherUrl = `${baseFolder}heatmap.html?id=${encodeURIComponent(data.id)}`;
 
-      document.getElementById('createdRoomCode').innerText = data.room_code;
       document.getElementById('studentUrlOutput').value = studentUrl;
       document.getElementById('teacherUrlOutput').value = teacherUrl;
       document.getElementById('studentOpenLink').href = studentUrl;
       document.getElementById('teacherOpenLink').href = teacherUrl;
       document.getElementById('generatedLinksBox').style.display = 'block';
 
-      showBanner(`Room ${data.room_code} created!`, "success");
+      showBanner(`Room "${data.title}" created with unique links!`, "success");
+      setRoomViewFilter(true);
       loadTeacherRooms();
+    }
+
+    /* ROOM LIST, DUPLICATE (MAKE A COPY), & ARCHIVE */
+    function setRoomViewFilter(activeState) {
+      showActiveRooms = activeState;
+      document.getElementById('filterActiveBtn').style = activeState
+        ? 'background:#e8f0fe; color:#1a73e8; border-color:#1a73e8;'
+        : '';
+      document.getElementById('filterArchivedBtn').style = !activeState
+        ? 'background:#e8f0fe; color:#1a73e8; border-color:#1a73e8;'
+        : '';
+      renderRoomsList();
     }
 
     async function loadTeacherRooms() {
@@ -392,7 +476,7 @@
 
       const { data, error } = await supabaseClient
         .from('rooms')
-        .select('id, room_code, title, created_at')
+        .select('*')
         .eq('teacher_id', currentUser.id)
         .order('created_at', { ascending: false });
 
@@ -401,29 +485,102 @@
         return;
       }
 
-      if (!data || data.length === 0) {
-        listEl.innerHTML = "<p style='color:#666;'>No rooms created yet. Use the studio above to create your first passage!</p>";
+      cachedRooms = data || [];
+      renderRoomsList();
+    }
+
+    function renderRoomsList() {
+      const listEl = document.getElementById('savedRoomsList');
+      const filtered = cachedRooms.filter(r => Boolean(r.is_active) === showActiveRooms);
+
+      if (filtered.length === 0) {
+        listEl.innerHTML = showActiveRooms
+          ? "<p style='color:#666;'>No active rooms yet. Create a room above to get started!</p>"
+          : "<p style='color:#666;'>No archived rooms.</p>";
         return;
       }
 
-      const baseFolder = window.location.href.substring(0, window.location.href.lastIndexOf('/') + 1);
+      const baseFolder = getBaseFolderUrl();
 
-      listEl.innerHTML = data.map(room => {
-        const sUrl = `${baseFolder}room.html?code=${encodeURIComponent(room.room_code)}`;
-        const tUrl = `${baseFolder}heatmap.html?code=${encodeURIComponent(room.room_code)}`;
+      listEl.innerHTML = filtered.map(room => {
+        const sUrl = `${baseFolder}room.html?id=${encodeURIComponent(room.id)}`;
+        const tUrl = `${baseFolder}heatmap.html?id=${encodeURIComponent(room.id)}`;
+        const dateStr = new Date(room.created_at).toLocaleDateString();
+
         return `
-          <div class="room-list-item">
+          <div class="room-list-item ${room.is_active ? '' : 'archived'}">
             <div>
-              <span class="code-badge">${room.room_code}</span>
-              <strong style="margin-left:8px;">${escapeHtml(room.title)}</strong>
+              <strong>${escapeHtml(room.title)}</strong>
+              <div class="room-meta">Created ${dateStr} • ${room.categories.length} facets</div>
             </div>
-            <div style="display:flex; gap:8px;">
-              <a href="${sUrl}" target="_blank" class="btn-open">Student View ↗</a>
-              <a href="${tUrl}" target="_blank" class="btn-open" style="background:#e8f0fe;">Live Heatmap ↗</a>
+            <div class="room-actions">
+              <button type="button" class="btn-secondary" onclick="copyTextDirect('${sUrl}', this)">Copy Student Link</button>
+              <a href="${sUrl}" target="_blank" class="btn-open">Student ↗</a>
+              <a href="${tUrl}" target="_blank" class="btn-open" style="background:#e8f0fe;">Heatmap ↗</a>
+              <button type="button" class="btn-secondary" onclick="duplicateRoom('${room.id}')">📋 Make a Copy</button>
+              <button type="button" class="btn-secondary" style="color:${room.is_active ? '#b06000' : '#137333'};" onclick="toggleArchiveRoom('${room.id}', ${!room.is_active})">
+                ${room.is_active ? 'Archive' : 'Restore'}
+              </button>
             </div>
           </div>
         `;
       }).join('');
+    }
+
+    async function duplicateRoom(roomId) {
+      const sourceRoom = cachedRooms.find(r => r.id === roomId);
+      if (!sourceRoom || !currentUser) return;
+
+      const newTitle = prompt("Enter a name for the clean copy:", `${sourceRoom.title} (Copy)`);
+      if (!newTitle || !newTitle.trim()) return;
+
+      const { data, error } = await supabaseClient
+        .from('rooms')
+        .insert({
+          teacher_id: currentUser.id,
+          title: newTitle.trim(),
+          source_text: sourceRoom.source_text,
+          categories: sourceRoom.categories,
+          allow_custom_categories: sourceRoom.allow_custom_categories,
+          is_active: true
+        })
+        .select()
+        .single();
+
+      if (error) {
+        showBanner("Could not duplicate room: " + error.message, "error");
+        return;
+      }
+
+      const baseFolder = getBaseFolderUrl();
+      const studentUrl = `${baseFolder}room.html?id=${encodeURIComponent(data.id)}`;
+      const teacherUrl = `${baseFolder}heatmap.html?id=${encodeURIComponent(data.id)}`;
+
+      document.getElementById('studentUrlOutput').value = studentUrl;
+      document.getElementById('teacherUrlOutput').value = teacherUrl;
+      document.getElementById('studentOpenLink').href = studentUrl;
+      document.getElementById('teacherOpenLink').href = teacherUrl;
+      document.getElementById('generatedLinksBox').style.display = 'block';
+
+      showBanner(`Clean copy "${data.title}" created with zero highlights!`, "success");
+      setRoomViewFilter(true);
+      loadTeacherRooms();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    async function toggleArchiveRoom(roomId, makeActive) {
+      const { error } = await supabaseClient
+        .from('rooms')
+        .update({ is_active: makeActive })
+        .eq('id', roomId);
+
+      if (error) {
+        showBanner("Error updating room status: " + error.message, "error");
+        return;
+      }
+
+      showBanner(makeActive ? "Room restored to Active Rooms." : "Room archived.", "success");
+      loadTeacherRooms();
     }
 
     function copyUrl(inputId, btn) {
@@ -436,8 +593,19 @@
       setTimeout(() => { btn.innerText = orig; btn.classList.remove('copied'); }, 2000);
     }
 
+    function copyTextDirect(text, btn) {
+      navigator.clipboard.writeText(text);
+      const orig = btn.innerText;
+      btn.innerText = "Copied!";
+      setTimeout(() => { btn.innerText = orig; }, 2000);
+    }
+
     function escapeHtml(str) {
-      return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
     }
   </script>
 </body>
