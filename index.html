@@ -459,4 +459,165 @@
       const teacherUrl = `${baseFolder}heatmap.html?id=${encodeURIComponent(data.id)}`;
 
       document.getElementById('studentUrlOutput').value = studentUrl;
-      document.getElementById('teacherUrlOutput').value = teacher
+      document.getElementById('teacherUrlOutput').value = teacherUrl;
+      document.getElementById('studentOpenLink').href = studentUrl;
+      document.getElementById('teacherOpenLink').href = teacherUrl;
+      document.getElementById('generatedLinksBox').style.display = 'block';
+
+      showBanner(`Room "${data.title}" created with unique links!`, "success");
+      setRoomViewFilter(true);
+      loadTeacherRooms();
+    }
+
+    /* ROOM LIST, DUPLICATE (MAKE A COPY), & ARCHIVE */
+    function setRoomViewFilter(activeState) {
+      showActiveRooms = activeState;
+      document.getElementById('filterActiveBtn').style = activeState
+        ? 'background:#e8f0fe; color:#1a73e8; border-color:#1a73e8;'
+        : '';
+      document.getElementById('filterArchivedBtn').style = !activeState
+        ? 'background:#e8f0fe; color:#1a73e8; border-color:#1a73e8;'
+        : '';
+      renderRoomsList();
+    }
+
+    async function loadTeacherRooms() {
+      if (!currentUser) return;
+      const listEl = document.getElementById('savedRoomsList');
+
+      const { data, error } = await supabaseClient
+        .from('rooms')
+        .select('*')
+        .eq('teacher_id', currentUser.id)
+        .order('created_at', { ascending: false });
+
+      if (error) {
+        listEl.innerText = "Error loading rooms: " + error.message;
+        return;
+      }
+
+      cachedRooms = data || [];
+      renderRoomsList();
+    }
+
+    function renderRoomsList() {
+      const listEl = document.getElementById('savedRoomsList');
+      const filtered = cachedRooms.filter(r => Boolean(r.is_active) === showActiveRooms);
+
+      if (filtered.length === 0) {
+        listEl.innerHTML = showActiveRooms
+          ? "<p style='color:#666;'>No active rooms yet. Create a room above to get started!</p>"
+          : "<p style='color:#666;'>No archived rooms.</p>";
+        return;
+      }
+
+      const baseFolder = getBaseFolderUrl();
+
+      listEl.innerHTML = filtered.map(room => {
+        const sUrl = `${baseFolder}room.html?id=${encodeURIComponent(room.id)}`;
+        const tUrl = `${baseFolder}heatmap.html?id=${encodeURIComponent(room.id)}`;
+        const dateStr = new Date(room.created_at).toLocaleDateString();
+
+        return `
+          <div class="room-list-item ${room.is_active ? '' : 'archived'}">
+            <div>
+              <strong>${escapeHtml(room.title)}</strong>
+              <div class="room-meta">Created ${dateStr} • ${room.categories.length} facets</div>
+            </div>
+            <div class="room-actions">
+              <button type="button" class="btn-secondary" onclick="copyTextDirect('${sUrl}', this)">Copy Student Link</button>
+              <a href="${sUrl}" target="_blank" class="btn-open">Student ↗</a>
+              <a href="${tUrl}" target="_blank" class="btn-open" style="background:#e8f0fe;">Heatmap ↗</a>
+              <button type="button" class="btn-secondary" onclick="duplicateRoom('${room.id}')">📋 Make a Copy</button>
+              <button type="button" class="btn-secondary" style="color:${room.is_active ? '#b06000' : '#137333'};" onclick="toggleArchiveRoom('${room.id}', ${!room.is_active})">
+                ${room.is_active ? 'Archive' : 'Restore'}
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function duplicateRoom(roomId) {
+      const sourceRoom = cachedRooms.find(r => r.id === roomId);
+      if (!sourceRoom || !currentUser) return;
+
+      const newTitle = prompt("Enter a name for the clean copy:", `${sourceRoom.title} (Copy)`);
+      if (!newTitle || !newTitle.trim()) return;
+
+      const { data, error } = await supabaseClient
+        .from('rooms')
+        .insert({
+          teacher_id: currentUser.id,
+          title: newTitle.trim(),
+          source_text: sourceRoom.source_text,
+          categories: sourceRoom.categories,
+          allow_custom_categories: sourceRoom.allow_custom_categories,
+          is_active: true
+        })
+        .select()
+        .single();
+
+      if (error) {
+        showBanner("Could not duplicate room: " + error.message, "error");
+        return;
+      }
+
+      const baseFolder = getBaseFolderUrl();
+      const studentUrl = `${baseFolder}room.html?id=${encodeURIComponent(data.id)}`;
+      const teacherUrl = `${baseFolder}heatmap.html?id=${encodeURIComponent(data.id)}`;
+
+      document.getElementById('studentUrlOutput').value = studentUrl;
+      document.getElementById('teacherUrlOutput').value = teacherUrl;
+      document.getElementById('studentOpenLink').href = studentUrl;
+      document.getElementById('teacherOpenLink').href = teacherUrl;
+      document.getElementById('generatedLinksBox').style.display = 'block';
+
+      showBanner(`Clean copy "${data.title}" created with zero highlights!`, "success");
+      setRoomViewFilter(true);
+      loadTeacherRooms();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    async function toggleArchiveRoom(roomId, makeActive) {
+      const { error } = await supabaseClient
+        .from('rooms')
+        .update({ is_active: makeActive })
+        .eq('id', roomId);
+
+      if (error) {
+        showBanner("Error updating room status: " + error.message, "error");
+        return;
+      }
+
+      showBanner(makeActive ? "Room restored to Active Rooms." : "Room archived.", "success");
+      loadTeacherRooms();
+    }
+
+    function copyUrl(inputId, btn) {
+      const el = document.getElementById(inputId);
+      el.select();
+      navigator.clipboard.writeText(el.value);
+      const orig = btn.innerText;
+      btn.innerText = "Copied!";
+      btn.classList.add('copied');
+      setTimeout(() => { btn.innerText = orig; btn.classList.remove('copied'); }, 2000);
+    }
+
+    function copyTextDirect(text, btn) {
+      navigator.clipboard.writeText(text);
+      const orig = btn.innerText;
+      btn.innerText = "Copied!";
+      setTimeout(() => { btn.innerText = orig; }, 2000);
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+  </script>
+</body>
+</html>
