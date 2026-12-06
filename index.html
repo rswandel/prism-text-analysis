@@ -185,6 +185,14 @@
 
         <button type="submit" class="btn-primary" id="authSubmitBtn">Sign In</button>
       </form>
+      <button type="submit" class="btn-primary" id="authSubmitBtn">Sign In</button>
+      </form>
+
+      <div id="signupNotice" style="display:none; background:#e6f4ea; color:#137333; border:1px solid #ceebe1; padding:14px; border-radius:6px; margin-top:16px; font-size:14px; line-height:1.5;"></div>
+
+      <p style="font-size:12px; color:#666; margin-top:16px; text-align:center;">
+        Students do not need an account—share your generated room link directly with your class.
+      </p>
 
       <p style="font-size:12px; color:#666; margin-top:16px; text-align:center;">
         Students do not need an account—share your generated room link directly with your class.
@@ -274,9 +282,10 @@
       });
     };
 
-    function switchAuthMode(mode) {
+   function switchAuthMode(mode) {
       authMode = mode;
       clearBanner();
+      document.getElementById('signupNotice').style.display = 'none';
       document.getElementById('tabSignIn').classList.toggle('active', mode === 'signin');
       document.getElementById('tabSignUp').classList.toggle('active', mode === 'signup');
       const confirmGroup = document.getElementById('confirmPasswordGroup');
@@ -297,6 +306,8 @@
     async function handleEmailAuth(e) {
       e.preventDefault();
       clearBanner();
+      const signupNotice = document.getElementById('signupNotice');
+      signupNotice.style.display = 'none';
 
       const email = document.getElementById('authEmail').value.trim();
       const password = document.getElementById('authPassword').value;
@@ -325,8 +336,13 @@
         if (error) {
           showBanner("Sign-up error: " + error.message, "error");
         } else if (data.user && !data.session) {
-          showBanner(`Account created! Check ${email} for a confirmation link, then sign in.`, "success");
-          switchAuthMode('signin');
+          signupNotice.innerHTML = `
+            <strong>Confirmation email sent!</strong><br>
+            We sent a confirmation link to <strong>${escapeHtml(email)}</strong>. Please click the link in your email (check your Spam/Junk folder if needed) before signing in.
+          `;
+          signupNotice.style.display = 'block';
+          document.getElementById('authPassword').value = '';
+          document.getElementById('authConfirmPassword').value = '';
         } else {
           showBanner("Welcome to Prism! Your educator account is ready.", "success");
         }
