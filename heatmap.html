@@ -216,17 +216,17 @@
     let rawHighlightRows = [];
     let heatmapDataCache = {};
 
-    window.onload = async function() {
+   window.onload = async function() {
       const params = new URLSearchParams(window.location.search);
-      const roomCode = (params.get('code') || '').trim().toUpperCase();
+      const roomId = (params.get('id') || '').trim();
 
-      if (!roomCode) {
-        showError("No room code provided in the URL.");
+      if (!roomId) {
+        showError("Invalid or missing heatmap link. Please open this page from your Educator Dashboard.");
         document.getElementById('textDisplay').innerText = "";
         return;
       }
 
-      await initHeatmap(roomCode);
+      await initHeatmap(roomId);
     };
 
     function showError(msg) {
@@ -235,21 +235,21 @@
       eb.innerText = msg;
     }
 
-    async function initHeatmap(roomCode) {
+    async function initHeatmap(roomId) {
       const { data: room, error } = await supabaseClient
         .from('rooms')
         .select('*')
-        .eq('room_code', roomCode)
+        .eq('id', roomId)
         .single();
 
       if (error || !room) {
-        showError(`Room "${roomCode}" not found.`);
+        showError("Reading room not found.");
         document.getElementById('textDisplay').innerText = "";
         return;
       }
 
       roomData = room;
-      document.getElementById('activeRoomTag').innerText = `${room.title} (${room.room_code})`;
+      document.getElementById('activeRoomTag').innerText = room.title;
 
       await refreshHeatmapData();
 
@@ -491,8 +491,7 @@
 
     async function purgeCurrentRoom() {
       if (!roomData) return;
-      if (!confirm(`Clear all student highlights for "${roomData.title}" (${roomData.room_code})?`)) return;
-
+      if (!confirm(`Clear all student highlights in "${roomData.title}"? This cannot be undone.`)) return;
       const { error } = await supabaseClient
         .from('highlights')
         .delete()
