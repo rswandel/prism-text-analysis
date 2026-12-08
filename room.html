@@ -211,17 +211,17 @@
       return id;
     }
 
-    window.onload = async function() {
+   window.onload = async function() {
       const params = new URLSearchParams(window.location.search);
-      const roomCode = (params.get('code') || '').trim().toUpperCase();
+      const roomId = (params.get('id') || '').trim();
 
-      if (!roomCode) {
-        showError("No room code provided in the link. Return to index.html to enter a room code.");
+      if (!roomId) {
+        showError("Invalid or missing room link. Please use the exact Student Link provided by your teacher.");
         document.getElementById('textDisplay').innerText = "";
         return;
       }
 
-      await loadRoom(roomCode);
+      await loadRoom(roomId);
     };
 
     function showError(msg) {
@@ -236,23 +236,22 @@
       el.style.color = isSaving ? '#b06000' : '#137333';
     }
 
-    async function loadRoom(roomCode) {
+    async function loadRoom(roomId) {
       const { data: room, error } = await supabaseClient
         .from('rooms')
         .select('*')
-        .eq('room_code', roomCode)
+        .eq('id', roomId)
         .eq('is_active', true)
         .single();
 
       if (error || !room) {
-        showError(`Room "${roomCode}" was not found or is no longer active.`);
+        showError("This reading room was not found or has been archived by the teacher.");
         document.getElementById('textDisplay').innerText = "";
         return;
       }
 
       roomData = room;
-      document.getElementById('activeRoomTag').innerText = `${room.title} (${room.room_code})`;
-
+      document.getElementById('activeRoomTag').innerText = room.title;
       if (room.allow_custom_categories) {
         document.getElementById('customCategoryBar').style.display = 'flex';
       }
@@ -643,8 +642,9 @@
 
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
-        a.href = url;
-        a.download = `Prism_${roomData.room_code}_Highlights.docx`;
+        a.href = url; 
+        const safeTitle = roomData.title.replace(/[^a-zA-Z0-9_-]/g, '_');
+        a.download = `Prism_${safeTitle}_Highlights.docx`;
         document.body.appendChild(a);
         a.click();
         document.body.removeChild(a);
