@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Prism Student Highlighting</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💎</text></svg>">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://unpkg.com/docx@8.5.0/build/index.umd.js"></script>
   <script src="config.js"></script>
@@ -201,17 +202,17 @@
     let studentHighlights = {}; // { wordIndex: { name, color } }
     let undoStack = [];
 
-    // Generate or retrieve persistent browser session ID for this student
+    // Generate or retrieve a session ID unique to this tab so every new open starts blank
     function getStudentSessionId() {
-      let id = localStorage.getItem('prism_student_session_id');
+      let id = sessionStorage.getItem('prism_student_session_id');
       if (!id) {
         id = 'stu_' + Math.random().toString(36).substring(2, 11) + '_' + Date.now();
-        localStorage.setItem('prism_student_session_id', id);
+        sessionStorage.setItem('prism_student_session_id', id);
       }
       return id;
     }
 
-   window.onload = async function() {
+    window.onload = async function() {
       const params = new URLSearchParams(window.location.search);
       const roomId = (params.get('id') || '').trim();
 
@@ -256,11 +257,11 @@
         document.getElementById('customCategoryBar').style.display = 'flex';
       }
 
-      // Restore any highlights this student previously saved in this room
+      // Restore only this tab's own highlights (new tabs start completely blank)
       const sessionId = getStudentSessionId();
       const { data: existingHighlights } = await supabaseClient
         .from('highlights')
-        .select('word_index, category_name, category_color')
+        .select('*')
         .eq('room_id', room.id)
         .eq('student_session_id', sessionId);
 
