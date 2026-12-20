@@ -177,6 +177,9 @@
       <div style="display:flex; gap:8px; align-items:center; margin-left:auto;">
         <button type="button" id="undoBtn" class="tool-action-btn" onclick="undoLastAction()" disabled>↩ Undo</button>
         <button type="button" id="exportDocBtn" class="tool-action-btn doc-export-btn" onclick="exportToWordDoc()">📄 Download Highlighted Doc</button>
+        <button type="button" id="undoBtn" class="tool-action-btn" onclick="undoLastAction()" disabled>↩ Undo</button>
+        <button type="button" id="copyDocsBtn" class="tool-action-btn doc-export-btn" onclick="copyForGoogleDocs()">📋 Copy for Google Docs</button>
+        <button type="button" id="exportDocBtn" class="tool-action-btn doc-export-btn" onclick="exportToWordDoc()">📄 Download Highlighted Doc</button>
       </div>
 
       <!-- Student Custom Category Creator (Visible when enabled by teacher) -->
@@ -655,6 +658,84 @@
       } finally {
         btn.disabled = false;
         btn.innerText = origText;
+      }
+    }
+    /* COPY RICH HTML FOR GOOGLE DOCS */
+    async function copyForGoogleDocs() {
+      if (!roomData) return;
+      const btn = document.getElementById('copyDocsBtn');
+      const origText = btn.innerText;
+
+      // Escape HTML characters in passage text so nothing breaks
+      const esc = (str) => String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+
+      // Build the color legend
+      const legendHtml = roomData.categories.map(cat =>
+        `<span style="background-color:${cat.color}; padding:2px 6px; border-radius:3px;">${esc(cat.name)}</span>`
+      ).join('&nbsp;&nbsp;');
+
+      // Build the highlighted passage paragraphs
+      const tokens = parseTextTokens(roomData.source_text);
+      let bodyHtml = '';
+      tokens.forEach(t => {
+        if (t.type === 'newline') {
+          bodyHtml += '<br>';
+        } else if (t.type === 'space') {
+          bodyHtml += t.text;
+        } else if (t.type === 'word') {
+          const hl = studentHighlights[t.wordIndex];
+          if (hl) {
+            bodyHtml += `<span style="background-color:${hl.color};">${esc(t.text)}</span>`;
+          } else {
+            bodyHtml += esc(t.text);
+          }
+        }
+      });
+
+      const fullHtml = `
+        <div style="font-family: Arial, sans-serif; font-size: 11pt; line-height: 1.6;">
+          <h2 style="margin-bottom: 6px;">Prism Text Analysis: ${esc(roomData.title)}</h2>
+          <p style="margin-top: 0; margin-bottom: 14px;"><strong>Highlight Key:</strong>&nbsp; ${legendHtml}</p>
+          <p>${bodyHtml}</p>
+        </div>
+      `;
+
+      const plainText = `Prism Text Analysis: ${roomData.title}\n\n${roomData.source_text}`;
+
+      try {
+        // Modern Clipboard API (preserves highlight colors in Google Docs)
+        if (window.ClipboardItem && navigator.clipboard && navigator.clipboard.write) {
+          const htmlBlob = new Blob([fullHtml], { type: 'text/html' });
+          const textBlob = new Blob([plainText], { type: 'text/plain' });
+          await navigator.clipboard.write([
+            new ClipboardItem({ 'text/html': htmlBlob, 'text/plain': textBlob })
+          ]);
+        } else {
+          // Fallback for older browsers / Chromebooks
+          const tempDiv = document.createElement('div');
+          tempDiv.innerHTML = fullHtml;
+          tempDiv.style.position = 'fixed';
+          tempDiv.style.left = '-9999px';
+          document.body.appendChild(tempDiv);
+
+          const range = document.createRange();
+          range.selectNodeContents(tempDiv);
+          const sel = window.getSelection();
+          sel.removeAllRanges();
+          sel.addRange(range);
+          document.execCommand('copy');
+          sel.removeAllRanges();
+          document.body.removeChild(tempDiv);
+        }
+
+        btn.innerText = '✓ Copied! Paste in Docs';
+        setSaveStatus('✓ Ready to paste into Google Docs (Ctrl+V / Cmd+V)');
+        setTimeout(() => { btn.innerText = origText; }, 3000);
+      } catch (err) {
+        showError('Copy failed: ' + err.message);
       }
     }
   </script>
